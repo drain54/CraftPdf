@@ -610,6 +610,16 @@ impl PdfCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.window_state.repair(ctx);
         self.dialog_epoch();
+        // The editing tool belongs to the tab it was picked in: `quick_tool` is the app's, so a tab
+        // brought to the front (or left alone by a closed neighbour) would otherwise find "Edit
+        // this PDF" already chosen.
+        let front = self.active.and_then(|i| self.views.get(i)).map(|v| v.id);
+        let owner_key = egui::Id::new("pedeep-quick-tool-owner");
+        let before = ctx.data(|d| d.get_temp::<Option<pdfcraft_engine::DocId>>(owner_key));
+        if before.is_some_and(|b| b != front) && matches!(self.quick_tool, QuickTool::EditText | QuickTool::AddText) {
+            self.quick_tool = QuickTool::Select;
+        }
+        ctx.data_mut(|d| d.insert_temp(owner_key, front));
         // Notices raised outside `ui` (opened files, OS events, the control channel) translate too.
         let lang = i18n::Lang::from_pref(&self.language);
         i18n::set_current(lang);
@@ -936,6 +946,9 @@ impl PdfCraftApp {
                 panes::page_area(self, ui);
             }
         });
+        if compact && !hidden.window_ui {
+            crate::panels::compact_format_window(self, &ctx);
+        }
         // FitWindow and CenterWindow, once the document just opened is laid out.
         self.window_preferences_frame(&ctx);
         self.process_pending_edits();

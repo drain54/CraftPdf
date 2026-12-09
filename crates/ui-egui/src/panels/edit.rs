@@ -259,6 +259,29 @@ pub(super) fn stamp_palette(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens
     });
 }
 
+/// Format text in a window of its own over the page, for a window too narrow for the side panes
+/// (`< 700 px`, which draw none): shown while text is being edited or added, so font, size,
+/// bold, italic and the rest stay in reach there too.
+pub(crate) fn compact_format_window(app: &mut PdfCraftApp, ctx: &egui::Context) {
+    let Some((i, _)) = app.active_ids() else { return };
+    let editing = app.views[i].line_editor.is_some()
+        || (app.quick_tool == crate::QuickTool::AddText && app.views[i].content.draft.is_some());
+    if !editing {
+        return;
+    }
+    let t = Tokens::get(ctx);
+    egui::Window::new(tl!("Format text"))
+        .id(egui::Id::new("compact-format-text"))
+        .anchor(Align2::RIGHT_TOP, vec2(-6.0, 52.0))
+        .resizable(false)
+        .collapsible(true)
+        .default_width(300.0)
+        .show(ctx, |ui| {
+            ui.set_max_width(300.0);
+            format_section(app, ui, &t);
+        });
+}
+
 /// Edit a PDF ▸ Format text: for the selected added text (one undoable change), or the style
 /// new text gets.
 fn format_section(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
