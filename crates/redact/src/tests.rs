@@ -1758,8 +1758,7 @@ fn a_jbig2_image_past_the_runs_allowance_stops_the_run() {
 }
 
 /// A Flate image past the run's allowance stops the run as a JBIG2 image does: removed whole, it
-/// would take what no mark covers with it, unreported. A JPEG, which clearing doesn't read, is
-/// removed whole as it always was, and spends nothing.
+/// would take what no mark covers with it, unreported. A JPEG is read to be cleared, and pays too.
 #[test]
 fn a_flate_image_past_the_runs_allowance_stops_the_run() {
     let dict = "/Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /FlateDecode";
@@ -1772,12 +1771,55 @@ fn a_flate_image_past_the_runs_allowance_stops_the_run() {
     mark(&mut doc, 0, &[[0.0, 12.0, 75.0, 18.0]], "");
     assert!(crate::apply_within(&mut doc, None, pdfcraft_cos::ImageBudget::with_work(u64::MAX)).is_ok());
 
+    // A JPEG is read to be cleared, so it is paid for like the others; one that can't be decoded is
+    // removed whole.
     let dict = "/Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode";
-    let mut doc = one_page(b"q 160 0 0 20 0 0 cm /Im Do Q", "/XObject << /Im 7 0 R >>", vec![stream(dict, b"not read")]);
+    let page = || one_page(b"q 160 0 0 20 0 0 cm /Im Do Q", "/XObject << /Im 7 0 R >>", vec![stream(dict, b"not a JPEG")]);
+    let mut doc = page();
     mark(&mut doc, 0, &[[0.0, 12.0, 75.0, 18.0]], "");
-    let report = crate::apply_within(&mut doc, None, pdfcraft_cos::ImageBudget::with_work(0)).unwrap();
+    let refused = crate::apply_within(&mut doc, None, pdfcraft_cos::ImageBudget::with_work(0));
+    assert!(matches!(refused, Err(crate::RedactError::ImagesPastAllowance)), "{refused:?}");
+    let mut doc = page();
+    mark(&mut doc, 0, &[[0.0, 12.0, 75.0, 18.0]], "");
+    let report = crate::apply_within(&mut doc, None, pdfcraft_cos::ImageBudget::with_work(u64::MAX)).unwrap();
     assert_eq!(report.images_removed, 1);
 }
+
+/// A JPEG scan has its covered pixels cleared in a copy (Flate, the covered block black) instead of
+/// being removed whole, which for a scanned page took the whole page with it. A rotated Exif, a
+/// `/Decode` array or `/DecodeParms` read the samples otherwise, and such an image is removed whole.
+#[test]
+fn a_jpeg_image_has_its_covered_pixels_cleared_instead_of_being_removed() {
+    // 8 × 8 grey, all 200, baseline JPEG.
+    let jpeg: Vec<u8> = (0..JPEG_8X8_GREY.len() / 2).map(|i| u8::from_str_radix(&JPEG_8X8_GREY[2 * i..2 * i + 2], 16).unwrap()).collect();
+    let image = |extra: Option<(&str, Object)>| {
+        let mut dict = Dict::new();
+        dict.set(b"Width".to_vec(), Object::Int(8));
+        dict.set(b"Height".to_vec(), Object::Int(8));
+        dict.set(b"BitsPerComponent".to_vec(), Object::Int(8));
+        dict.set(b"ColorSpace".to_vec(), Object::name("DeviceGray"));
+        dict.set(b"Filter".to_vec(), Object::name("DCTDecode"));
+        if let Some((key, value)) = extra {
+            dict.set(key.as_bytes().to_vec(), value);
+        }
+        Stream::from_raw(dict, jpeg.clone())
+    };
+    let doc = Document::new_empty();
+    // The left half of the picture, all its rows.
+    let left = [[0.0, 0.0, 0.5, 1.0]];
+    let clear = |s: &Stream| crate::image::clear(&doc, s, &pdfcraft_content::Matrix::IDENTITY, &left, &mut pdfcraft_cos::ImageBudget::with_work(u64::MAX));
+    let Ok(Some(cleared)) = clear(&image(None)) else { panic!("the JPEG is cleared in a copy") };
+    let px = cleared.decoded().expect("the copy reads");
+    assert_eq!(px.len(), 64);
+    for row in px.chunks(8) {
+        assert!(row[..4].iter().all(|&v| v == 0), "the covered half is cleared: {row:?}");
+        assert!(row[4..].iter().all(|&v| v > 150), "the rest is kept: {row:?}");
+    }
+    assert!(clear(&image(Some(("Decode", Object::Array(vec![Object::Int(1), Object::Int(0)]))))).is_err(), "/Decode");
+    assert!(clear(&image(Some(("DecodeParms", Object::Dict(Dict::new()))))).is_err(), "/DecodeParms");
+}
+
+const JPEG_8X8_GREY: &str = "ffd8ffe000104a46494600010100000100010000ffdb0043000302020302020303030304030304050805050404050a070706080c0a0c0c0b0a0b0b0d0e12100d0e110e0b0b1016101113141515150c0f171816141812141514ffc0000b080008000801011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffda0008010100003f00fb02bfffd9";
 
 /// A JBIG2 image (a scan the optimizer stored as JBIG2) has its covered pixels cleared in a copy,
 /// like a fax image, instead of being removed whole: with `/JBIG2Globals`, its `/DecodeParms` by
