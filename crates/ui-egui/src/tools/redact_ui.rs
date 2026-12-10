@@ -40,8 +40,8 @@ pub struct RedactPrefs {
 impl Default for RedactPrefs {
     fn default() -> Self {
         Self {
-            // PeDeEp: a white box, white outline and white hover fill, so a redaction blends
-            // into the (white) page.
+            // PeDeEp: a white box and white hover fill, so a redaction blends into the (white)
+            // page; the outline is red, since a white one can't be seen on it.
             fill: Some([1.0, 1.0, 1.0]),
             use_overlay: false,
             overlay: String::new(),
@@ -50,7 +50,7 @@ impl Default for RedactPrefs {
             code_set: REDACTION_CODE_SETS[0],
             codes: Vec::new(),
             look: Default::default(),
-            outline: [1.0, 1.0, 1.0],
+            outline: [0.89, 0.13, 0.13],
             hover_fill: [1.0, 1.0, 1.0],
             opacity: 1.0,
             remember: true,
@@ -173,6 +173,10 @@ impl RedactPrefs {
             d.fill = white.fill;
             d.outline = white.outline;
             d.hover_fill = white.hover_fill;
+        }
+        // A white outline (the earlier default, saved by those runs) is invisible on the page.
+        if d.outline == [1.0, 1.0, 1.0] {
+            d.outline = Self::default().outline;
         }
         Some(d)
     }
@@ -460,6 +464,10 @@ pub(crate) fn props_body(ui: &mut egui::Ui, d: &mut RedactPrefs, _t: &Tokens) ->
     // Two columns, so three colour grids fit a short window: the redacted result and its
     // overlay text on the left, the mark's own look (Acrobat's third group) on
     // the right.
+    // The settings scroll inside the window, so on a short screen it stays on it and OK / Cancel,
+    // under them, stay in reach.
+    let room = (ui.ctx().content_rect().height() - 200.0).clamp(160.0, 620.0);
+    egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(380.0);
@@ -594,6 +602,7 @@ pub(crate) fn props_body(ui: &mut egui::Ui, d: &mut RedactPrefs, _t: &Tokens) ->
                 ui.end_row();
             });
         });
+    });
     });
     ui.add_space(12.0);
     buttons(ui, "OK", true)

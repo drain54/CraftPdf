@@ -79,7 +79,7 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 widgets::artcraft_mark(ui, 44.0);
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new(tl!("Welcome to PeDeEp")).font(theme::semibold(24.0)));
+                ui.label(egui::RichText::new(format!("{} v{}.{}", tl!("Welcome to PeDeEp"), env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"))).font(theme::semibold(24.0)));
             });
             ui.label(
                 egui::RichText::new(tl!("An open-source PDF workbench — local, private, and scriptable."))
