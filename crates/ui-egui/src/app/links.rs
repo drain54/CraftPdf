@@ -161,6 +161,17 @@ impl PdfCraftApp {
         self.last_opened_url = Some(url.to_string());
     }
 
+    /// Open one of PdfCraft's own links in the same tab (the web portal's
+    /// back-to-home navigation). Only for hardcoded app links, never for an
+    /// address that came from a document: those go through
+    /// [`Self::request_document_url`].
+    pub fn open_url_same_tab(&mut self, url: &str) {
+        if let Some(ctx) = &self.ctx {
+            ctx.open_url(egui::OpenUrl::same_tab(url));
+        }
+        self.last_opened_url = Some(url.to_string());
+    }
+
     /// A document asks to open `url` (a link, a button's URI action or `app.launchURL`). Web and
     /// email addresses wait for the user to allow them; anything else is refused with a notice
     /// (#90, #91). While one request is waiting, further ones are dropped, so a script can't

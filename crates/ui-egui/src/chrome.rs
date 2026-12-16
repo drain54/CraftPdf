@@ -108,8 +108,15 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                     ui.add_space(window_controls::SIDE_GAP - 4.0);
                 }
                 if icons::button(ui, "house", button, app.active.is_none() && !app.combine_showing(), tl!("Home")).clicked() {
-                    app.active = None;
-                    app.combine_tab.focused = false;
+                    // Web portal deployment: Home goes back to the portal landing page in
+                    // this tab. Desktop keeps the in-app Home tab behaviour.
+                    #[cfg(target_arch = "wasm32")]
+                    app.open_url_same_tab("/");
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        app.active = None;
+                        app.combine_tab.focused = false;
+                    }
                 }
                 // Reserve the three icon buttons, Discord and their gaps outside the scrolling tabs.
                 let controls_width = 3.0 * button + 30.0 + window_controls::width(&controls.right);
